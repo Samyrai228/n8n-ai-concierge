@@ -1,0 +1,138 @@
+{
+  "name": "DD · WF-99 Error Handler",
+  "nodes": [
+    {
+      "id": "b7e1c9a2-3f4d-4e5a-9b6c-1d2e3f4a5b01",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b7e1c9a2-3f4d-4e5a-9b6c-1d2e3f4a5b02",
+      "name": "Alert Admin in Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        300,
+        -100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "chatId": "YOUR_ADMIN_CHAT_ID",
+        "text": "=🚨 Ошибка в боте\n\nWorkflow: {{ $json.workflow.name }}\nНода: {{ $json.execution.lastNodeExecuted }}\nОшибка: {{ $json.execution.error.message }}\n{{ $json.execution.error.description ? 'Детали: ' + $json.execution.error.description + '\\n' : '' }}Время: {{ DateTime.fromMillis($json.execution.error.timestamp || Date.now()).setZone('Asia/Tbilisi').toFormat('dd.LL HH:mm') }}\n\nОткрыть запуск: {{ $json.execution.url }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "b7e1c9a2-3f4d-4e5a-9b6c-1d2e3f4a5b03",
+      "name": "Log Error Event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "XOWYzi5sDEQofe5e"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversationId": "",
+            "type": "workflow_error",
+            "payload_object": "={{ JSON.stringify({ workflow: $json.workflow.name, workflowId: $json.workflow.id, executionId: $json.execution.id, node: $json.execution.lastNodeExecuted, message: $json.execution.error.message, url: $json.execution.url }) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "type",
+              "displayName": "type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payload_object",
+              "displayName": "payload_object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b7e1c9a2-3f4d-4e5a-9b6c-1d2e3f4a5b04",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -340
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 200,
+        "content": "## WF-99 · Обработчик ошибок\nЛюбой workflow бота, который упал, попадает сюда.\n1. Шлёт алерт админу в Telegram (чат YOUR_ADMIN_CHAT_ID) со ссылкой на упавший запуск.\n2. Пишет ошибку в таблицу **dd_events** (type = workflow_error), чтобы потом анализировать.\nВсе DD-workflow ставят этот WF как Error Workflow в настройках."
+      }
+    }
+  ],
+  "connections": {
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Alert Admin in Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Error Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tbilisi"
+  }
+}

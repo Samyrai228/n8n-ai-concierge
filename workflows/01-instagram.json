@@ -1,0 +1,516 @@
+{
+  "name": "DD · WF-01 Instagram Channel",
+  "nodes": [
+    {
+      "id": "3c480eaa-0ce3-4c4c-9faf-9b113e5efecc",
+      "name": "Meta Verifies Webhook",
+      "webhookId": "a9f9b628-f194-4411-9a69-8dca85295498",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "dd-instagram",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "225e9113-9b90-40c5-96f9-667441530ce7",
+      "name": "Answer Verification",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        -260
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.verify_token'] === 'YOUR_VERIFY_TOKEN' ? $json.query['hub.challenge'] : 'forbidden' }}",
+        "options": {
+          "responseCode": "={{ $json.query['hub.verify_token'] === 'YOUR_VERIFY_TOKEN' ? 200 : 403 }}"
+        }
+      }
+    },
+    {
+      "id": "1c5665cd-2188-4372-ba67-b186da6a6e06",
+      "name": "Instagram Message In",
+      "webhookId": "5cdb3c2b-e693-47e3-9723-fa1727298c15",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dd-instagram",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "972e8175-e5c5-471f-b38f-ed14c8bab878",
+      "name": "Extract Client Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Meta шлёт пачку событий. Берём только входящие сообщения клиентов: без эхо (наши же ответы), без реакций/прочтений.\nconst out = [];\nfor (const entry of ($('Instagram Message In').first().json.body?.entry || [])) {\n  for (const ev of (entry.messaging || [])) {\n    const m = ev.message;\n    if (!m || m.is_echo || m.is_deleted) continue;\n    let text = (m.text || '').trim();\n    const kinds = (m.attachments || []).map(a => a.type);\n    if (!text && kinds.length) text = '[client sent ' + kinds.join(', ') + ' without text]';\n    if (!text) continue;\n    out.push({ json: { channel: 'instagram', userId: String(ev.sender.id), pageId: String(ev.recipient.id), text, externalId: m.mid } });\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "c46f585b-1f3d-4112-87fb-7bd5c4a1574b",
+      "name": "Skip Already Processed",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.externalId }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "cdbe99f5-39b3-4f2e-9aed-cde9280493a2",
+      "name": "Load Instagram Token",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "executeOnce": true,
+      "position": [
+        550,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "A4FzzeDSeIoVOzjV"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "instagram_token"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "57080fef-78fa-4e9d-a0b5-27b872b3b39e",
+      "name": "Get Client Name",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "url": "=https://graph.instagram.com/v23.0/{{ $('Skip Already Processed').item.json.userId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Load Instagram Token').first().json.value }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "name,username"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000
+        }
+      }
+    },
+    {
+      "id": "18525e13-1cad-4232-94e6-86342197ca87",
+      "name": "Ask Concierge Brain",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "jBz1AXYujPCBtzCJ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "channel": "instagram",
+            "userId": "={{ $('Skip Already Processed').item.json.userId }}",
+            "userName": "={{ $json.name || $json.username || '' }}",
+            "text": "={{ $('Skip Already Processed').item.json.text }}",
+            "externalId": "={{ $('Skip Already Processed').item.json.externalId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "userId",
+              "displayName": "userId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "userName",
+              "displayName": "userName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "externalId",
+              "displayName": "externalId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "f2c3e3c6-1678-4de6-ad12-0172b7de6889",
+      "name": "Has Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "750b611f-4564-4dbf-b903-cc4cdbaa9aa3",
+              "leftValue": "={{ $json.reply }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d2699440-cf87-47a5-ad12-6782cc3a195a",
+      "name": "Send Reply To Instagram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        1340,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.instagram.com/v23.0/me/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Load Instagram Token').first().json.value }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $json.userId }, message: { text: $json.reply } }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "7c13de36-8c71-477a-a09b-49d62b83360c",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -640
+      ],
+      "parameters": {
+        "width": 1000,
+        "height": 320,
+        "content": "## WF-01 · Instagram → бот → Instagram\nURL для Meta (Callback URL): https://YOUR-PUBLIC-DOMAIN/webhook/dd-instagram\nVerify token: **YOUR_VERIFY_TOKEN**\n\n1. GET — Meta проверяет адрес, отвечаем challenge.\n2. POST — входящие сообщения: убираем эхо наших ответов и дубли, узнаём имя клиента.\n3. Отдаём текст в WF-02 Brain, ответ отправляем через Instagram API (токен берётся из таблицы **dd_secrets**, его кладёт WF-08).\n\nTODO: проверка подписи X-Hub-Signature-256 (нужен App Secret); склейка пачки быстрых сообщений.\n\nОдно Meta-приложение на несколько страниц: сообщения на страницу Rental (jc_instagram_user_id в dd_secrets) пересылаются в **JC · WF-01** (webhook jc-instagram)."
+      }
+    },
+    {
+      "id": "2522af9d-caf1-4bf7-ba0c-94a2bed7b833",
+      "name": "Load Rental Account Id",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        560
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "A4FzzeDSeIoVOzjV"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "jc_instagram_user_id"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "b2d87462-4dc8-43ee-a1e4-9de439636601",
+      "name": "For Rental Account?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "dc24e132-bf33-42ed-8d9a-31abb1281948",
+              "leftValue": "={{ !!$json.value && ($('Instagram Message In').first().json.body.entry || []).some(e => String(e.id) === String($json.value) || (e.messaging || []).some(m => String(m.recipient?.id) === String($json.value))) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0f5c4b5f-a05e-41e3-a895-77a408042c77",
+      "name": "Forward To Rental Bot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/jc-instagram",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Instagram Message In').first().json.body) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Meta Verifies Webhook": {
+      "main": [
+        [
+          {
+            "node": "Answer Verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Message In": {
+      "main": [
+        [
+          {
+            "node": "Load Rental Account Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Client Messages": {
+      "main": [
+        [
+          {
+            "node": "Skip Already Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Already Processed": {
+      "main": [
+        [
+          {
+            "node": "Load Instagram Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Instagram Token": {
+      "main": [
+        [
+          {
+            "node": "Get Client Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Client Name": {
+      "main": [
+        [
+          {
+            "node": "Ask Concierge Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Concierge Brain": {
+      "main": [
+        [
+          {
+            "node": "Has Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Reply?": {
+      "main": [
+        [
+          {
+            "node": "Send Reply To Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Rental Account Id": {
+      "main": [
+        [
+          {
+            "node": "For Rental Account?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "For Rental Account?": {
+      "main": [
+        [
+          {
+            "node": "Forward To Rental Bot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Client Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tbilisi",
+    "errorWorkflow": "uoqvgxnrf3Z8RBk3"
+  }
+}

@@ -1,0 +1,1044 @@
+{
+  "name": "DD · WF-07 Booking Tools",
+  "nodes": [
+    {
+      "id": "b228b65f-4c07-4e2a-8de6-718038d119c1",
+      "name": "When Called by Agent",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "conversationId",
+              "type": "string"
+            },
+            {
+              "name": "channel",
+              "type": "string"
+            },
+            {
+              "name": "clientName",
+              "type": "string"
+            },
+            {
+              "name": "phone",
+              "type": "string"
+            },
+            {
+              "name": "carModel",
+              "type": "string"
+            },
+            {
+              "name": "carClass",
+              "type": "string"
+            },
+            {
+              "name": "serviceIds",
+              "type": "string"
+            },
+            {
+              "name": "date",
+              "type": "string"
+            },
+            {
+              "name": "time",
+              "type": "string"
+            },
+            {
+              "name": "bookingId",
+              "type": "string"
+            },
+            {
+              "name": "notes",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f950f6df-fa80-4b15-a24f-9371b1beea6d",
+      "name": "Get Services",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Iy289hhNXsvwNcF2"
+        },
+        "operation": "get",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "7fb5db8f-9b99-41c4-951d-bc935613d605",
+      "name": "Get Config",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4S49oa4N7LxGPBUb"
+        },
+        "operation": "get",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "d0985333-f557-4e1a-aac2-8ff15ccd4264",
+      "name": "Get Bookings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "uxURXXhArhS4dqkC"
+        },
+        "operation": "get",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "booked"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "dbf820e1-2a3d-4f3e-ab07-0ab4e4be616a",
+      "name": "Run Booking Logic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Вся логика записи в одном месте: читает услуги/настройки/брони, решает, что вернуть агенту и что записать.\n// Выход: { result (уходит агенту), write: null | {kind, row}, notify: null | текст для админа }\n// ponytail: нет блокировки слота — две брони в одну секунду теоретически пролезут; лечится повторной проверкой после insert, если будет нужно.\nconst inp = $('When Called by Agent').first().json;\nconst services = $('Get Services').all().map(i => i.json).filter(s => s.serviceId);\nconst cfg = Object.fromEntries($('Get Config').all().map(i => i.json).filter(r => r.key).map(r => [r.key, JSON.parse(r.value_object)]));\nconst biz = cfg.business, masters = cfg.masters || [];\nconst TZ = biz.timezone;\nconst toDT = v => (v instanceof Date ? DateTime.fromJSDate(v) : DateTime.fromISO(String(v))).setZone(TZ);\nconst booked = $('Get Bookings').all().map(i => i.json)\n  .filter(b => b.bookingId && b.status === 'booked')\n  .map(b => ({ ...b, s: toDT(b.startAt), e: toDT(b.endAt) }));\nconst now = DateTime.now().setZone(TZ);\nconst DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];\nconst digits = p => String(p || '').replace(/\\D/g, '');\nconst fmt = d => d.setLocale('en').toFormat('ccc dd LLL yyyy, HH:mm');\n// Тестовые диалоги (channel=test) не шлют уведомления в Telegram.\nconst out = (result, write = null, notify = null) => [{ json: { result, write, notify: inp.channel === 'test' ? null : notify } }];\nconst fail = msg => out({ ok: false, error: msg });\n\nconst hoursOf = d => { const h = biz.hours[DAYS[d.weekday - 1]]; if (!h) return null;\n  const [oh, om] = h[0].split(':').map(Number), [ch, cm] = h[1].split(':').map(Number);\n  return { open: d.set({ hour: oh, minute: om, second: 0, millisecond: 0 }), close: d.set({ hour: ch, minute: cm, second: 0, millisecond: 0 }) }; };\n\nfunction plan(ids) {\n  const chosen = ids.map(id => services.find(s => s.serviceId === id));\n  const bad = ids.filter((id, i) => !chosen[i]);\n  if (!ids.length || bad.length) return { error: `Unknown serviceIds: ${bad.join(', ') || '(empty)'}. Use ids from the catalog.` };\n  const hours = chosen.reduce((a, s) => a + Number(s.hours), 0);\n  const primary = chosen.reduce((a, s) => (Number(s.hours) > Number(a.hours) ? s : a));\n  return { chosen, hours, skill: primary.skill, days: hours > biz.workday_hours ? Math.ceil(hours / biz.workday_hours) : 0 };\n}\n\n// Интервал работы от старта: короткие — в пределах дня, длинные — целыми днями с открытия до закрытия.\nfunction span(start, p) {\n  const w = hoursOf(start.startOf('day')); if (!w) return null;\n  if (!p.days) { const end = start.plus({ minutes: Math.round(p.hours * 60) }); return end <= w.close && start >= w.open ? { s: start, e: end } : null; }\n  if (+start !== +w.open) return null;\n  let d = start.startOf('day'), left = p.days, last = w;\n  while (left > 0) { const ww = hoursOf(d); if (ww) { last = ww; left--; } d = d.plus({ days: 1 }); if (d.diff(start, 'days').days > 30) return null; }\n  return { s: start, e: last.close };\n}\nconst clash = (a, b) => a.s < b.e && b.s < a.e;\nfunction place(iv, p, exclude) {\n  const others = booked.filter(b => b.bookingId !== exclude && clash(iv, b));\n  let box = 0; for (let n = 1; n <= biz.boxes; n++) if (!others.some(b => Number(b.box) === n)) { box = n; break; }\n  if (!box) return null;\n  const free = masters.filter(m => !others.some(b => b.master === m.name));\n  const master = free.find(m => m.skills.includes(p.skill)) || free[0];\n  return master ? { box, master: master.name } : null;\n}\nfunction slotsOn(day, p, exclude) {\n  const w = hoursOf(day); if (!w) return [];\n  const starts = [];\n  if (p.days) starts.push(w.open);\n  else for (let t = w.open; t < w.close; t = t.plus({ minutes: biz.slot_step_minutes })) starts.push(t);\n  return starts.filter(t => t >= now.plus({ hours: 1 })).filter(t => { const iv = span(t, p); return iv && place(iv, p, exclude); });\n}\nfunction price(p, cls) { return ['S', 'M', 'L', 'XL'].includes(cls) ? p.chosen.reduce((a, s) => a + Number(s['price' + cls]), 0) : null; }\nfunction owned(id) {\n  const b = booked.find(x => x.bookingId === String(id || '').trim().toUpperCase());\n  if (!b) return { error: 'Booking not found or already cancelled. Ask the client to check the booking code.' };\n  const ok = b.conversationId === inp.conversationId || (digits(inp.phone).length >= 7 && digits(b.phone).endsWith(digits(inp.phone).slice(-9)));\n  return ok ? { b } : { error: 'This booking belongs to another contact. Ask for the phone number used when booking.' };\n}\nfunction resolveStart(p) {\n  const day = DateTime.fromISO(inp.date || '', { zone: TZ });\n  if (!day.isValid) return { error: 'date must be YYYY-MM-DD' };\n  const [h, m] = String(inp.time || (p.days ? '' : 'x')).split(':').map(Number);\n  const w = hoursOf(day.startOf('day'));\n  if (!w) return { error: 'Closed that day.' };\n  const start = p.days ? w.open : day.set({ hour: h, minute: m || 0, second: 0, millisecond: 0 });\n  if (!start.isValid) return { error: 'time must be HH:mm' };\n  if (start < now.plus({ hours: 1 })) return { error: 'That time is in the past or too soon.' };\n  const iv = span(start, p); const pl = iv && place(iv, p);\n  return iv && pl ? { iv, pl } : { error: 'That time is not available. Call check_availability again.' };\n}\n// Update-нода пишет все колонки разом, поэтому передаём текущие значения целиком.\nconst keep = b => ({ bookingId: b.bookingId, startAt: b.s.toISO(), endAt: b.e.toISO(), box: b.box, master: b.master, status: b.status, notes: b.notes || '', remind24Sent: !!b.remind24Sent, remind3Sent: !!b.remind3Sent });\nconst code = () => 'DD-' + Array.from({ length: 4 }, () => '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 31)]).join('');\nconst human = (b, iv) => `${b.clientName || '—'} · ${b.phone || '—'}\\n${b.carModel || '—'} (${b.carClass || '?'})\\n${b.services}\\n${fmt(iv.s)} → ${fmt(iv.e)}\\nМастер: ${b.master}, бокс ${b.box}`;\n\nconst ids = String(inp.serviceIds || '').split(',').map(s => s.trim()).filter(Boolean);\nswitch (inp.action) {\n  case 'availability': {\n    const p = plan(ids); if (p.error) return fail(p.error);\n    let day = DateTime.fromISO(inp.date || now.toISODate(), { zone: TZ }).startOf('day');\n    if (!day.isValid) return fail('date must be YYYY-MM-DD');\n    if (day < now.startOf('day')) day = now.startOf('day');\n    const days = [];\n    for (let i = 0; i < 14 && days.length < 3; i++, day = day.plus({ days: 1 })) {\n      const s = slotsOn(day, p);\n      if (s.length) days.push({ date: day.toISODate(), weekday: day.setLocale('en').toFormat('cccc'), startTimes: s.map(t => t.toFormat('HH:mm')) });\n    }\n    return out({ ok: true, durationHours: p.hours, multiDay: p.days ? `${p.days} working days, car is dropped off at opening` : null,\n      priceFrom: price(p, inp.carClass), currency: biz.currency, availableDays: days });\n  }\n  case 'create': {\n    const p = plan(ids); if (p.error) return fail(p.error);\n    if (!inp.clientName || digits(inp.phone).length < 7) return fail('clientName and phone are required before booking.');\n    const r = resolveStart(p); if (r.error) return fail(r.error);\n    const row = { bookingId: code(), conversationId: inp.conversationId, channel: inp.channel, clientName: inp.clientName, phone: inp.phone,\n      carModel: inp.carModel, carClass: inp.carClass, serviceIds: ids.join(','), master: r.pl.master, box: r.pl.box,\n      startAt: r.iv.s.toISO(), endAt: r.iv.e.toISO(), status: 'booked', priceFrom: price(p, inp.carClass), notes: inp.notes || '',\n      remind24Sent: false, remind3Sent: false, ownerNotified: true, reviewSent: false };\n    const names = p.chosen.map(s => s.nameRu).join(', ');\n    return out({ ok: true, bookingId: row.bookingId, start: fmt(r.iv.s), end: fmt(r.iv.e), master: row.master, priceFrom: row.priceFrom, currency: biz.currency,\n      addressNote: biz.address_policy }, { kind: 'insertBooking', row }, `🆕 Новая запись ${row.bookingId} (${inp.channel})\\n` + human({ ...row, services: names }, r.iv) + `\\nОт ${row.priceFrom ?? '?'} ${biz.currency}`);\n  }\n  case 'reschedule': {\n    const o = owned(inp.bookingId); if (o.error) return fail(o.error);\n    const p = plan(String(o.b.serviceIds).split(',')); if (p.error) return fail(p.error);\n    const old = { s: o.b.s, e: o.b.e };\n    booked.splice(booked.indexOf(o.b), 1); // своё старое время не мешает\n    const r = resolveStart(p); if (r.error) return fail(r.error);\n    const row = { ...keep(o.b), startAt: r.iv.s.toISO(), endAt: r.iv.e.toISO(), box: r.pl.box, master: r.pl.master, remind24Sent: false, remind3Sent: false };\n    return out({ ok: true, bookingId: row.bookingId, start: fmt(r.iv.s), end: fmt(r.iv.e), master: row.master }, { kind: 'updateBooking', row },\n      `🔁 Перенос ${row.bookingId}: ${fmt(old.s)} → ${fmt(r.iv.s)}\\n${o.b.clientName} · ${o.b.phone} · мастер ${row.master}, бокс ${row.box}`);\n  }\n  case 'cancel': {\n    const o = owned(inp.bookingId); if (o.error) return fail(o.error);\n    return out({ ok: true, bookingId: o.b.bookingId, cancelled: fmt(o.b.s) }, { kind: 'updateBooking', row: { ...keep(o.b), status: 'cancelled', notes: inp.notes || o.b.notes || '' } },\n      `❌ Отмена ${o.b.bookingId}: ${fmt(o.b.s)}\\n${o.b.clientName} · ${o.b.phone}${inp.notes ? '\\nПричина: ' + inp.notes : ''}`);\n  }\n  case 'find': {\n    const ph = digits(inp.phone).slice(-9);\n    const mine = booked.filter(b => b.e > now && (b.conversationId === inp.conversationId || (ph.length >= 7 && digits(b.phone).endsWith(ph))));\n    return out({ ok: true, bookings: mine.map(b => ({ bookingId: b.bookingId, start: fmt(b.s), end: fmt(b.e), serviceIds: b.serviceIds, car: b.carModel, master: b.master, priceFrom: b.priceFrom })) });\n  }\n  case 'handoff':\n    return out({ ok: true, handedOff: true, note: 'A manager has been notified and will reply in this chat shortly. Tell the client so, warmly, and stop.' },\n      { kind: 'pauseConversation', row: { conversationId: inp.conversationId, botPaused: true, pausedReason: inp.notes || '' } },\n      `🙋 Нужен человек (${inp.channel})\\nДиалог: ${inp.conversationId}\\nКлиент: ${inp.clientName || '—'} ${inp.phone || ''}\\nПричина: ${inp.notes || '—'}\\n\\nБот на паузе в этом диалоге.`);\n  default:\n    return fail('Unknown action ' + inp.action);\n}\n"
+      }
+    },
+    {
+      "id": "61d7c00d-2cc8-4146-b44c-3cc977895afa",
+      "name": "What To Save",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "insertBooking",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "ef154ee9-40a6-4d3c-bb18-6ffec42a8712",
+                    "leftValue": "={{ $json.write?.kind ?? 'none' }}",
+                    "rightValue": "insertBooking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "updateBooking",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "dd018ac9-9856-4166-a5c2-5b83e9a26f69",
+                    "leftValue": "={{ $json.write?.kind ?? 'none' }}",
+                    "rightValue": "updateBooking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "pauseConversation",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "055c37e8-8785-4583-b912-f01c374e63c7",
+                    "leftValue": "={{ $json.write?.kind ?? 'none' }}",
+                    "rightValue": "pauseConversation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "none",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "1807ccd1-a41a-4ad7-8a10-baa11fd712f9",
+                    "leftValue": "={{ $json.write?.kind ?? 'none' }}",
+                    "rightValue": "none",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a0235b8a-f627-4148-9fe2-704d6e79e206",
+      "name": "Save New Booking",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        -220
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "uxURXXhArhS4dqkC"
+        },
+        "operation": "insert",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "bookingId": "={{ $('Run Booking Logic').first().json.write.row.bookingId }}",
+            "conversationId": "={{ $('Run Booking Logic').first().json.write.row.conversationId }}",
+            "channel": "={{ $('Run Booking Logic').first().json.write.row.channel }}",
+            "clientName": "={{ $('Run Booking Logic').first().json.write.row.clientName }}",
+            "phone": "={{ $('Run Booking Logic').first().json.write.row.phone }}",
+            "carModel": "={{ $('Run Booking Logic').first().json.write.row.carModel }}",
+            "carClass": "={{ $('Run Booking Logic').first().json.write.row.carClass }}",
+            "serviceIds": "={{ $('Run Booking Logic').first().json.write.row.serviceIds }}",
+            "master": "={{ $('Run Booking Logic').first().json.write.row.master }}",
+            "box": "={{ $('Run Booking Logic').first().json.write.row.box }}",
+            "startAt": "={{ $('Run Booking Logic').first().json.write.row.startAt }}",
+            "endAt": "={{ $('Run Booking Logic').first().json.write.row.endAt }}",
+            "status": "={{ $('Run Booking Logic').first().json.write.row.status }}",
+            "priceFrom": "={{ $('Run Booking Logic').first().json.write.row.priceFrom }}",
+            "notes": "={{ $('Run Booking Logic').first().json.write.row.notes }}",
+            "remind24Sent": "={{ $('Run Booking Logic').first().json.write.row.remind24Sent }}",
+            "remind3Sent": "={{ $('Run Booking Logic').first().json.write.row.remind3Sent }}",
+            "ownerNotified": "={{ $('Run Booking Logic').first().json.write.row.ownerNotified }}",
+            "reviewSent": "={{ $('Run Booking Logic').first().json.write.row.reviewSent }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "carModel",
+              "displayName": "carModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "carClass",
+              "displayName": "carClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "serviceIds",
+              "displayName": "serviceIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "master",
+              "displayName": "master",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "box",
+              "displayName": "box",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "startAt",
+              "displayName": "startAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "endAt",
+              "displayName": "endAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priceFrom",
+              "displayName": "priceFrom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "remind24Sent",
+              "displayName": "remind24Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "remind3Sent",
+              "displayName": "remind3Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ownerNotified",
+              "displayName": "ownerNotified",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewSent",
+              "displayName": "reviewSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "be51ef9c-1b91-4185-8263-0bac36007a47",
+      "name": "Update Booking",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        -60
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "uxURXXhArhS4dqkC"
+        },
+        "operation": "update",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "bookingId",
+              "condition": "eq",
+              "keyValue": "={{ $('Run Booking Logic').first().json.write.row.bookingId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "startAt": "={{ $('Run Booking Logic').first().json.write.row.startAt }}",
+            "endAt": "={{ $('Run Booking Logic').first().json.write.row.endAt }}",
+            "box": "={{ $('Run Booking Logic').first().json.write.row.box }}",
+            "master": "={{ $('Run Booking Logic').first().json.write.row.master }}",
+            "status": "={{ $('Run Booking Logic').first().json.write.row.status }}",
+            "notes": "={{ $('Run Booking Logic').first().json.write.row.notes }}",
+            "remind24Sent": "={{ $('Run Booking Logic').first().json.write.row.remind24Sent }}",
+            "remind3Sent": "={{ $('Run Booking Logic').first().json.write.row.remind3Sent }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "startAt",
+              "displayName": "startAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "endAt",
+              "displayName": "endAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "box",
+              "displayName": "box",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "master",
+              "displayName": "master",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "remind24Sent",
+              "displayName": "remind24Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "remind3Sent",
+              "displayName": "remind3Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "177b27cc-02de-4077-88fe-6b84704eb34e",
+      "name": "Pause Bot In Conversation",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FSWSQCT6y76mLjS1"
+        },
+        "operation": "upsert",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "condition": "eq",
+              "keyValue": "={{ $('Run Booking Logic').first().json.write.row.conversationId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversationId": "={{ $('Run Booking Logic').first().json.write.row.conversationId }}",
+            "botPaused": "={{ true }}",
+            "pausedReason": "={{ $('Run Booking Logic').first().json.write.row.pausedReason }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "botPaused",
+              "displayName": "botPaused",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pausedReason",
+              "displayName": "pausedReason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7c322d85-7ea6-49d7-b6b0-f77ee9214603",
+      "name": "Should Notify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1460,
+        -60
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c090f49f-4d08-450a-8d03-5c282f637061",
+              "leftValue": "={{ $('Run Booking Logic').first().json.notify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "92368e98-2d7b-4520-8845-86b302f32d78",
+      "name": "Should Notify Manager?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1460,
+        140
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c23f1f4f-7255-42ce-bbd8-1189816af193",
+              "leftValue": "={{ $('Run Booking Logic').first().json.notify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cc2afb63-979a-4b7a-9fcb-9aa332f04e0f",
+      "name": "Notify Admin",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1700,
+        -60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "parameters": {
+        "chatId": "YOUR_ADMIN_CHAT_ID",
+        "text": "={{ $('Run Booking Logic').first().json.notify }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "c00df64a-5146-44cc-a3ca-30df5356aaaa",
+      "name": "Notify Manager With Buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1700,
+        140
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "parameters": {
+        "chatId": "YOUR_ADMIN_CHAT_ID",
+        "text": "={{ $('Run Booking Logic').first().json.notify }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✋ Взял",
+                    "additionalFields": {
+                      "callback_data": "=take|{{ $('Run Booking Logic').first().json.write.row.conversationId }}"
+                    }
+                  },
+                  {
+                    "text": "🤖 Вернуть боту",
+                    "additionalFields": {
+                      "callback_data": "=resume|{{ $('Run Booking Logic').first().json.write.row.conversationId }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "0cc5481e-f6b7-4f13-9bb5-1898273d5d74",
+      "name": "Return Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1940,
+        0
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $('Run Booking Logic').first().json.result }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "2db95cb8-1132-48fe-a811-ac6160c2f9f8",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ],
+      "parameters": {
+        "width": 900,
+        "height": 300,
+        "content": "## WF-07 · Инструменты записи (Demo Detailing)\nВызывается агентом из WF-02 Brain. Поле **action**: availability · create · reschedule · cancel · find · handoff.\n\n1. Читает услуги (dd_services), настройки (dd_config: часы, боксы, мастера) и активные брони (dd_bookings).\n2. **Run Booking Logic** считает слоты: 2 бокса, шаг 30 мин; работы длиннее рабочего дня занимают бокс целыми днями.\n3. Записывает бронь / перенос / отмену / паузу диалога и шлёт админу сообщение в Telegram.\n4. Возвращает агенту короткий JSON-результат. Бронь меняет только владелец (тот же диалог или тот же телефон)."
+      }
+    }
+  ],
+  "connections": {
+    "When Called by Agent": {
+      "main": [
+        [
+          {
+            "node": "Get Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Services": {
+      "main": [
+        [
+          {
+            "node": "Get Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Config": {
+      "main": [
+        [
+          {
+            "node": "Get Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Bookings": {
+      "main": [
+        [
+          {
+            "node": "Run Booking Logic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Booking Logic": {
+      "main": [
+        [
+          {
+            "node": "What To Save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What To Save": {
+      "main": [
+        [
+          {
+            "node": "Save New Booking",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Booking",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pause Bot In Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save New Booking": {
+      "main": [
+        [
+          {
+            "node": "Should Notify?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Booking": {
+      "main": [
+        [
+          {
+            "node": "Should Notify?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Notify?": {
+      "main": [
+        [
+          {
+            "node": "Notify Admin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause Bot In Conversation": {
+      "main": [
+        [
+          {
+            "node": "Should Notify Manager?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Notify Manager?": {
+      "main": [
+        [
+          {
+            "node": "Notify Manager With Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Manager With Buttons": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Admin": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tbilisi",
+    "errorWorkflow": "uoqvgxnrf3Z8RBk3",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

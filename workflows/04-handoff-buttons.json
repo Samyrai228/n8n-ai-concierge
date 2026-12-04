@@ -1,0 +1,503 @@
+{
+  "name": "DD · WF-04 Handoff Buttons",
+  "nodes": [
+    {
+      "id": "e3d90cb9-88e5-4717-901d-c1c9b8450f94",
+      "name": "Manager Pressed Button",
+      "webhookId": "ed9938c9-db98-4b74-82d4-bcb0ab470985",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {
+          "userIds": "YOUR_ADMIN_CHAT_ID"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "79616f7e-3d27-42e6-a60b-2c32d6e71bbd",
+      "name": "Parse Button",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// callback_data = \"<action>|<conversationId>\"\nconst q = $json.callback_query;\nconst [action, conversationId] = String(q.data || '').split('|');\nreturn [{ json: { action, conversationId, queryId: q.id, chatId: q.message.chat.id, messageId: q.message.message_id,\n  originalText: q.message.text || '', who: [q.from.first_name, q.from.last_name].filter(Boolean).join(' '),\n  at: DateTime.now().setZone('Asia/Tbilisi').toFormat('dd.LL HH:mm') } }];"
+      }
+    },
+    {
+      "id": "a171a553-df56-48c5-a834-1fe20b5d305e",
+      "name": "Answer Button Press",
+      "webhookId": "9d14f006-1bdf-490a-9ccc-31671b10f430",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {
+          "text": "={{ $json.action === 'resume' ? 'Бот снова отвечает этому клиенту' : 'Диалог за вами' }}"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "9e25492a-3821-4d17-9b12-bbdc2fc685d4",
+      "name": "Which Button?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "resume",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "6060939c-3653-4bf2-9583-86552e37ae69",
+                    "leftValue": "={{ $('Parse Button').first().json.action }}",
+                    "rightValue": "resume",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "take",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "2f8af59b-605b-4c77-b18d-066af3ffc35a",
+                    "leftValue": "={{ $('Parse Button').first().json.action }}",
+                    "rightValue": "take",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "eb05e0b3-c54b-483e-bb7d-8de5cf466136",
+      "name": "Unpause Bot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FSWSQCT6y76mLjS1"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "condition": "eq",
+              "keyValue": "={{ $('Parse Button').first().json.conversationId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "botPaused": "={{ false }}",
+            "pausedReason": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "botPaused",
+              "displayName": "botPaused",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pausedReason",
+              "displayName": "pausedReason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "12031ac1-742a-4d3b-bbe7-f1e5e423185c",
+      "name": "Mark Card: Back To Bot",
+      "webhookId": "c9114886-c8e8-427a-a1ef-7e671e50469c",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1120,
+        -100
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Button').first().json.chatId }}",
+        "messageId": "={{ $('Parse Button').first().json.messageId }}",
+        "text": "={{ $('Parse Button').first().json.originalText }}\n\n🤖 Возвращено боту: {{ $('Parse Button').first().json.who }}, {{ $('Parse Button').first().json.at }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "29113dff-119b-435c-85e8-58c0e228abd0",
+      "name": "Mark Card: Taken",
+      "webhookId": "97fc3b61-2383-4965-b6a3-912c9783a39b",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        900,
+        120
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Button').first().json.chatId }}",
+        "messageId": "={{ $('Parse Button').first().json.messageId }}",
+        "text": "={{ $('Parse Button').first().json.originalText }}\n\n✋ Взял: {{ $('Parse Button').first().json.who }}, {{ $('Parse Button').first().json.at }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🤖 Вернуть боту",
+                    "additionalFields": {
+                      "callback_data": "=resume|{{ $('Parse Button').first().json.conversationId }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "e63dfc10-2924-4d41-86d9-f235dc292af1",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -380
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 240,
+        "content": "## WF-04 · Кнопки передачи человеку\nКогда бот зовёт менеджера (WF-07, action=handoff), в Telegram приходит карточка с кнопками.\n- **✋ Взял** — отмечает, кто занялся клиентом (бот продолжает молчать).\n- **🤖 Вернуть боту** — снимает паузу в dd_conversations, бот снова отвечает клиенту.\nКнопки принимаются только от админа (userIds в триггере).\n\nКнопки с префиксом `jc-` (Rental) уходят в **JC · WF-04 Manager Buttons** — бот в Telegram один на всю ферму."
+      }
+    },
+    {
+      "id": "8464dd2a-0a6b-4119-92e0-6c9f9a765738",
+      "name": "Is Rental Button?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        340,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c5200b13-6822-4232-a85b-7249bb68fa6f",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "jc-",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "59338afb-6434-46d4-b448-04cbd124807e",
+      "name": "Rental Manager Buttons",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        580,
+        -260
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "efIoMYCyMHRMkpsu"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $json.action }}",
+            "ref": "={{ $json.conversationId }}",
+            "queryId": "={{ $json.queryId }}",
+            "chatId": "={{ $json.chatId }}",
+            "messageId": "={{ $json.messageId }}",
+            "originalText": "={{ $json.originalText }}",
+            "who": "={{ $json.who }}",
+            "at": "={{ $json.at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "ref",
+              "displayName": "ref",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "queryId",
+              "displayName": "queryId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "messageId",
+              "displayName": "messageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "originalText",
+              "displayName": "originalText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "who",
+              "displayName": "who",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "at",
+              "displayName": "at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manager Pressed Button": {
+      "main": [
+        [
+          {
+            "node": "Parse Button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Button": {
+      "main": [
+        [
+          {
+            "node": "Is Rental Button?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Button Press": {
+      "main": [
+        [
+          {
+            "node": "Which Button?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Button?": {
+      "main": [
+        [
+          {
+            "node": "Unpause Bot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Card: Taken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpause Bot": {
+      "main": [
+        [
+          {
+            "node": "Mark Card: Back To Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Rental Button?": {
+      "main": [
+        [
+          {
+            "node": "Rental Manager Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer Button Press",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tbilisi",
+    "errorWorkflow": "uoqvgxnrf3Z8RBk3"
+  }
+}

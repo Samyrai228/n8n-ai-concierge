@@ -1,0 +1,1869 @@
+{
+  "name": "DD · WF-02 Brain",
+  "nodes": [
+    {
+      "id": "ddbc0d0e-a611-4cf6-b1b8-e6b16c99085b",
+      "name": "Message From Channel",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "channel",
+              "type": "string"
+            },
+            {
+              "name": "userId",
+              "type": "string"
+            },
+            {
+              "name": "userName",
+              "type": "string"
+            },
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "externalId",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c454c81a-ca02-46aa-8b6c-83ff5f1c9023",
+      "name": "Test Chat Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "f32a23f8-a7cc-437d-b8fb-b53ee7eda6c9",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dd-test-chat",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson",
+        "options": {}
+      }
+    },
+    {
+      "id": "98a4e5e8-8987-4453-8614-71c6771ef117",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ (() => { const b = $json.body ?? $json; const channel = b.channel || 'test'; return { channel, userId: String(b.userId), userName: b.userName || '', text: String(b.text || '').trim(), externalId: b.externalId || '', conversationId: channel + ':' + b.userId }; })() }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "a3c0b7f7-1ae8-4e9b-8d3f-5e45355f1065",
+      "name": "Find Conversation",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FSWSQCT6y76mLjS1"
+        },
+        "operation": "get",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "condition": "eq",
+              "keyValue": "={{ $json.conversationId }}"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "c4ffff7b-cbfe-4c59-b82a-6015725bb511",
+      "name": "Save Conversation",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FSWSQCT6y76mLjS1"
+        },
+        "operation": "upsert",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Input').first().json.conversationId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "channel": "={{ $('Normalize Input').first().json.channel }}",
+            "userId": "={{ $('Normalize Input').first().json.userId }}",
+            "clientName": "={{ $('Find Conversation').first().json.clientName || $('Normalize Input').first().json.userName }}",
+            "phone": "={{ $('Find Conversation').first().json.phone || '' }}",
+            "lang": "={{ $('Find Conversation').first().json.lang || '' }}",
+            "botPaused": "={{ $('Find Conversation').first().json.botPaused === true }}",
+            "pausedReason": "={{ $('Find Conversation').first().json.pausedReason || '' }}",
+            "lastMessageAt": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "userId",
+              "displayName": "userId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lang",
+              "displayName": "lang",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "botPaused",
+              "displayName": "botPaused",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pausedReason",
+              "displayName": "pausedReason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastMessageAt",
+              "displayName": "lastMessageAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d8f94258-5a9a-46fe-9474-34809e71e056",
+      "name": "Save Client Message",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nbtqEemS42aqFlOX"
+        },
+        "operation": "insert",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "role": "user",
+            "text": "={{ $('Normalize Input').first().json.text }}",
+            "externalId": "={{ $('Normalize Input').first().json.externalId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "externalId",
+              "displayName": "externalId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c6ae7d3c-cb0a-44bf-ba0d-15453f08c2d7",
+      "name": "New Client?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "5617b1c4-b3e2-4766-be04-1b61d71be735",
+              "leftValue": "={{ !$('Find Conversation').first().json.conversationId && $('Normalize Input').first().json.channel !== \"test\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dfb5ef47-644e-4334-b5ab-ac758a8f8951",
+      "name": "Notify: New Client",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        -400
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "chatId": "YOUR_ADMIN_CHAT_ID",
+        "text": "=👋 Новый клиент ({{ $('Normalize Input').first().json.channel }})\n{{ $('Normalize Input').first().json.userName || 'без имени' }}\n\n«{{ $('Normalize Input').first().json.text }}»",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "derailing bot"
+        }
+      }
+    },
+    {
+      "id": "22dacef0-bad1-4384-9b34-d6ca4674df49",
+      "name": "Bot Paused?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "be2abef0-e6ba-4cda-94c7-0e6a669f1f7a",
+              "leftValue": "={{ $('Find Conversation').first().json.botPaused === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f1b17d99-c80a-40a5-8a9f-9dace33e6ddc",
+      "name": "Stay Silent (Manager Handles)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1340,
+        -200
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ { reply: '', paused: true, conversationId: $('Normalize Input').first().json.conversationId, channel: $('Normalize Input').first().json.channel, userId: $('Normalize Input').first().json.userId } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "f1047326-987c-4aab-b66a-ad1f8209e335",
+      "name": "Load History",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        60
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nbtqEemS42aqFlOX"
+        },
+        "operation": "get",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Input').first().json.conversationId }}"
+            }
+          ]
+        },
+        "limit": 21,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "DESC"
+      }
+    },
+    {
+      "id": "3997b686-1d32-40ce-9371-a2f2af72f9e6",
+      "name": "Load Services",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        60
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Iy289hhNXsvwNcF2"
+        },
+        "operation": "get",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "725b7298-52e4-454b-a32e-9205fae7a35b",
+      "name": "Load Config",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        60
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4S49oa4N7LxGPBUb"
+        },
+        "operation": "get",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "68431d53-563b-43fb-b656-434bcdadd1cb",
+      "name": "Build Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        60
+      ],
+      "parameters": {
+        "jsCode": "// Собирает для агента: system (инструкция + каталог, стабильная часть — кэшируется) и prompt (время, история, новое сообщение).\nconst msg = $('Normalize Input').first().json;\nconst conv = $('Find Conversation').first().json;\nconst cfg = Object.fromEntries($('Load Config').all().map(i => i.json).filter(r => r.key).map(r => [r.key, JSON.parse(r.value_object)]));\nconst biz = cfg.business;\nconst services = $('Load Services').all().map(i => i.json).filter(s => s.serviceId);\n\nconst catalog = services.map(s =>\n  `${s.serviceId} | ${s.nameEn} | RU: ${s.nameRu} | KA: ${s.nameKa} | ~${s.hours}h | from S ${s.priceS} / M ${s.priceM} / L ${s.priceL} / XL ${s.priceXL} GEL${s.per !== 'car' ? ' per ' + s.per : ''} | ${s.description}`).join('\\n');\nconst classes = Object.entries(cfg.car_classes).map(([k, c]) => `${k} = ${c.name.en}: ${c.examples}`).join('\\n');\nconst hours = Object.entries(biz.hours).map(([d, h]) => `${d} ${h ? h.join('–') : 'closed'}`).join(', ');\nconst policies = Object.values(cfg.policies).join('\\n');\nconst extras = Object.values(cfg.extras).map(e => `${e.desc} — ${e.price ? e.price + ' GEL' : 'free'}`).join('\\n');\nconst masters = cfg.masters.map(m => `${m.name} (${m.skills.join(', ')})`).join(', ');\n\nconst system = cfg.system_prompt.replaceAll('{{BUSINESS_NAME}}', biz.name).replaceAll('{{CITY}}', biz.city) +\n  `\\n\\n# Studio facts\\nName: ${biz.name}. District: ${biz.district}, ${biz.city}. Opening hours: ${hours}. Two work bays. Masters: ${masters}.\\n${biz.address_policy}` +\n  `\\n\\n# Extras\\n${extras}\\n\\n# Policies\\n${policies}\\n\\n# Car classes\\n${classes}` +\n  `\\n\\n# Service catalog (serviceId | name | languages | duration | indicative prices by class)\\n${catalog}`;\n\n// История: последние сообщения, старые сверху; текущее сообщение клиента — отдельно.\nconst history = $('Load History').all().map(i => i.json).filter(m => m.role).reverse();\nif (history.length && history[history.length - 1].role === 'user' && history[history.length - 1].text === msg.text) history.pop();\nconst transcript = history.map(m => `${m.role === 'user' ? 'Client' : 'You'}: ${m.text}`).join('\\n');\nconst now = DateTime.now().setZone(biz.timezone);\n// Язык ответа определяем кодом: модель иногда съезжает на английский из-за англоязычной инструкции.\nconst langOf = t => /[\\u10A0-\\u10FF]/.test(t) ? 'Georgian' : /[\\u0400-\\u04FF]/.test(t) ? 'Russian' : /[a-z]{2}/i.test(t) ? 'latin' : null;\nconst lastUserLang = history.filter(m => m.role === 'user').map(m => langOf(m.text)).filter(Boolean).pop();\n// Короткая латиница посреди русского/грузинского диалога — это обычно марка машины, а не смена языка.\nconst cur = langOf(msg.text);\nconst keepPrev = cur === 'latin' && msg.text.trim().split(/\\s+/).length <= 4 && lastUserLang && lastUserLang !== 'latin';\nconst detected = keepPrev ? lastUserLang : (cur || lastUserLang);\nconst replyLang = detected === 'latin' ? \"the language of the client's latest message (usually English)\" : (detected || \"the client's language\");\n\nconst prompt = `Now: ${now.setLocale('en').toFormat(\"cccc, dd LLLL yyyy, HH:mm\")} (${biz.timezone}).\\n` +\n  `Channel: ${msg.channel}. Client profile name: ${conv.clientName || msg.userName || 'unknown'}. Known phone: ${conv.phone || 'unknown'}.\\n\\n` +\n  (transcript ? `Conversation so far:\\n${transcript}\\n\\n` : 'This is the first message from this client.\\n\\n') +\n  `New message from the client:\\n${msg.text}\\n\\nWrite your reply to the client in ${replyLang}. Never mention car classes or categories.`;\nreturn [{ json: { system, prompt } }];\n"
+      }
+    },
+    {
+      "id": "a12dc961-e6e9-4e78-8b73-13511202b9dd",
+      "name": "Concierge Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2240,
+        60
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "options": {
+          "systemMessage": "={{ $json.system }}",
+          "maxIterations": 8
+        }
+      }
+    },
+    {
+      "id": "3768c29b-17f1-4b33-80d9-5c29981ecfad",
+      "name": "Claude Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        2100,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-5-5"
+        },
+        "options": {
+          "maxTokensToSample": 4096,
+          "thinkingMode": "adaptive",
+          "effort": "low",
+          "promptCaching": "5m"
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "id": "REPLACE_ME",
+          "name": "общий апи"
+        }
+      }
+    },
+    {
+      "id": "56de1d59-68ff-4f9c-bf50-aeb4dda236db",
+      "name": "Save Bot Reply",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2560,
+        60
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "nbtqEemS42aqFlOX"
+        },
+        "operation": "insert",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "role": "assistant",
+            "text": "={{ $json.output }}",
+            "externalId": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "externalId",
+              "displayName": "externalId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "bdf5d764-1b8b-4b18-aa52-226f710910bf",
+      "name": "Return Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2780,
+        60
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ { reply: $('Concierge Agent').first().json.output, paused: false, conversationId: $('Normalize Input').first().json.conversationId, channel: $('Normalize Input').first().json.channel, userId: $('Normalize Input').first().json.userId } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d6418daf-7d56-46aa-bfdc-ff841473d14c",
+      "name": "check_availability",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        560
+      ],
+      "parameters": {
+        "description": "Find free start times for the chosen services. Returns up to 3 days with free startTimes, total duration, and the indicative priceFrom for the car class. Call it before offering any time. If the requested date is full, it returns the next free days.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4EMLqe0fYS8TSJcZ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "availability",
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "channel": "={{ $('Normalize Input').first().json.channel }}",
+            "clientName": "",
+            "phone": "",
+            "carModel": "",
+            "carClass": "={{ $fromAI('carClass', `Car class letter from the car classes list: S, M, L or XL`, 'string') }}",
+            "serviceIds": "={{ $fromAI('serviceIds', `Comma-separated serviceId values from the catalog, e.g. \"polish_2step,ceramic_7y\"`, 'string') }}",
+            "date": "={{ $fromAI('date', `Date in YYYY-MM-DD (studio time zone)`, 'string') }}",
+            "time": "",
+            "bookingId": "",
+            "notes": ""
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carModel",
+              "displayName": "carModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carClass",
+              "displayName": "carClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "serviceIds",
+              "displayName": "serviceIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "time",
+              "displayName": "time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "025efe64-2fd7-469a-8259-1be4892e25a2",
+      "name": "create_booking",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2350,
+        560
+      ],
+      "parameters": {
+        "description": "Book the client. Use only after the client confirmed services, date and time, and gave name and phone. Returns the booking code to share with the client.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4EMLqe0fYS8TSJcZ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "create",
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "channel": "={{ $('Normalize Input').first().json.channel }}",
+            "clientName": "={{ $fromAI('clientName', `Client name as they introduced themselves`, 'string') }}",
+            "phone": "={{ $fromAI('phone', `Client phone number with country code if given, e.g. +995 555 12 34 56`, 'string') }}",
+            "carModel": "={{ $fromAI('carModel', `Car make and model as the client said, e.g. \"Mercedes G 63\"`, 'string') }}",
+            "carClass": "={{ $fromAI('carClass', `Car class letter from the car classes list: S, M, L or XL`, 'string') }}",
+            "serviceIds": "={{ $fromAI('serviceIds', `Comma-separated serviceId values from the catalog, e.g. \"polish_2step,ceramic_7y\"`, 'string') }}",
+            "date": "={{ $fromAI('date', `Date in YYYY-MM-DD (studio time zone)`, 'string') }}",
+            "time": "={{ $fromAI('time', `Start time HH:mm, exactly one of the startTimes returned by check_availability. Empty for multi-day works.`, 'string') }}",
+            "bookingId": "",
+            "notes": "={{ $fromAI('notes', `Optional wishes, e.g. pick-up needed, specific concerns`, 'string') }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carModel",
+              "displayName": "carModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carClass",
+              "displayName": "carClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "serviceIds",
+              "displayName": "serviceIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "time",
+              "displayName": "time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "86efc8a9-a68e-440b-9a8f-2a7ddf345bc7",
+      "name": "find_my_bookings",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2500,
+        560
+      ],
+      "parameters": {
+        "description": "List the upcoming bookings of this client (by this chat, or by the phone number if given). Use before rescheduling or cancelling, or when the client asks about their booking.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4EMLqe0fYS8TSJcZ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "find",
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "channel": "={{ $('Normalize Input').first().json.channel }}",
+            "clientName": "",
+            "phone": "={{ $fromAI('phone', `Client phone number with country code if given, e.g. +995 555 12 34 56`, 'string') }}",
+            "carModel": "",
+            "carClass": "",
+            "serviceIds": "",
+            "date": "",
+            "time": "",
+            "bookingId": "",
+            "notes": ""
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carModel",
+              "displayName": "carModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carClass",
+              "displayName": "carClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "serviceIds",
+              "displayName": "serviceIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "time",
+              "displayName": "time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c0c8de02-ad14-421c-8362-331df6b2a99a",
+      "name": "reschedule_booking",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2650,
+        560
+      ],
+      "parameters": {
+        "description": "Move an existing booking to a new date/time. First get free times with check_availability using the same services, then call this.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4EMLqe0fYS8TSJcZ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "reschedule",
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "channel": "={{ $('Normalize Input').first().json.channel }}",
+            "clientName": "",
+            "phone": "={{ $fromAI('phone', `Client phone number with country code if given, e.g. +995 555 12 34 56`, 'string') }}",
+            "carModel": "",
+            "carClass": "",
+            "serviceIds": "",
+            "date": "={{ $fromAI('date', `Date in YYYY-MM-DD (studio time zone)`, 'string') }}",
+            "time": "={{ $fromAI('time', `Start time HH:mm, exactly one of the startTimes returned by check_availability. Empty for multi-day works.`, 'string') }}",
+            "bookingId": "={{ $fromAI('bookingId', `Booking code like DD-7K3P (from find_my_bookings or the client)`, 'string') }}",
+            "notes": ""
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carModel",
+              "displayName": "carModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carClass",
+              "displayName": "carClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "serviceIds",
+              "displayName": "serviceIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "time",
+              "displayName": "time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "40f507e7-f6cb-4b35-b868-e91099503cec",
+      "name": "cancel_booking",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2800,
+        560
+      ],
+      "parameters": {
+        "description": "Cancel an existing booking after the client clearly confirmed the cancellation.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4EMLqe0fYS8TSJcZ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "cancel",
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "channel": "={{ $('Normalize Input').first().json.channel }}",
+            "clientName": "",
+            "phone": "={{ $fromAI('phone', `Client phone number with country code if given, e.g. +995 555 12 34 56`, 'string') }}",
+            "carModel": "",
+            "carClass": "",
+            "serviceIds": "",
+            "date": "",
+            "time": "",
+            "bookingId": "={{ $fromAI('bookingId', `Booking code like DD-7K3P (from find_my_bookings or the client)`, 'string') }}",
+            "notes": "={{ $fromAI('notes', `Reason for cancelling, if the client said`, 'string') }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carModel",
+              "displayName": "carModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carClass",
+              "displayName": "carClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "serviceIds",
+              "displayName": "serviceIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "time",
+              "displayName": "time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e755b750-9d86-4cb3-94a2-0aad27b22fdc",
+      "name": "call_manager",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2950,
+        560
+      ],
+      "parameters": {
+        "description": "Hand the conversation to a human manager and pause yourself in this chat. Use for complaints, requests for a person, non-catalog requests, negotiation, or when you are not confident.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4EMLqe0fYS8TSJcZ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "handoff",
+            "conversationId": "={{ $('Normalize Input').first().json.conversationId }}",
+            "channel": "={{ $('Normalize Input').first().json.channel }}",
+            "clientName": "={{ $fromAI('clientName', `Client name as they introduced themselves`, 'string') }}",
+            "phone": "={{ $fromAI('phone', `Client phone number with country code if given, e.g. +995 555 12 34 56`, 'string') }}",
+            "carModel": "",
+            "carClass": "",
+            "serviceIds": "",
+            "date": "",
+            "time": "",
+            "bookingId": "",
+            "notes": "={{ $fromAI('notes', `One sentence for the manager: what the client wants and why you are handing off`, 'string') }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "clientName",
+              "displayName": "clientName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carModel",
+              "displayName": "carModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "carClass",
+              "displayName": "carClass",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "serviceIds",
+              "displayName": "serviceIds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "time",
+              "displayName": "time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "38026aaa-1ad9-4d5e-8015-0e2516da019c",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -520
+      ],
+      "parameters": {
+        "width": 1100,
+        "height": 320,
+        "content": "## WF-02 · Мозг консьержа (Demo Detailing)\nВход: из канальных workflow (Instagram / WhatsApp) через **Message From Channel**, или для теста — POST на webhook `dd-test-chat` `{userId, text}`.\n\n1. Находит/создаёт диалог в **dd_conversations**, сохраняет сообщение клиента в **dd_messages**.\n2. Если диалог на паузе (его взял менеджер) — молчит.\n3. **Build Context** собирает инструкцию (dd_config.system_prompt) + каталог услуг + историю последних сообщений.\n4. **Concierge Agent** (Claude) отвечает; цены и время берёт только из инструментов → WF-07 Booking Tools.\n5. Сохраняет ответ и возвращает `{reply}` вызвавшему workflow.\n\nМодель: Claude Model → отладка `claude-haiku-5-5`, показ клиентам `claude-sonnet-5-5`."
+      }
+    }
+  ],
+  "connections": {
+    "Message From Channel": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Chat Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Find Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Conversation": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Conversation": {
+      "main": [
+        [
+          {
+            "node": "Save Client Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Client Message": {
+      "main": [
+        [
+          {
+            "node": "New Client?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Bot Paused?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Client?": {
+      "main": [
+        [
+          {
+            "node": "Notify: New Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bot Paused?": {
+      "main": [
+        [
+          {
+            "node": "Stay Silent (Manager Handles)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load History": {
+      "main": [
+        [
+          {
+            "node": "Load Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Services": {
+      "main": [
+        [
+          {
+            "node": "Load Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Config": {
+      "main": [
+        [
+          {
+            "node": "Build Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context": {
+      "main": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Concierge Agent": {
+      "main": [
+        [
+          {
+            "node": "Save Bot Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Bot Reply": {
+      "main": [
+        [
+          {
+            "node": "Return Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_availability": {
+      "ai_tool": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "find_my_bookings": {
+      "ai_tool": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "reschedule_booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cancel_booking": {
+      "ai_tool": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "call_manager": {
+      "ai_tool": [
+        [
+          {
+            "node": "Concierge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tbilisi",
+    "errorWorkflow": "uoqvgxnrf3Z8RBk3",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}
